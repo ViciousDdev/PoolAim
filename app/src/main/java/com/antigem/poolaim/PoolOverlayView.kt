@@ -8,7 +8,7 @@ import android.view.MotionEvent
 import android.view.View
 import kotlin.math.*
 
-class PoolOverlayView(context: Context, private val onMinimize: () -> Unit) : View(context) {
+class PoolOverlayView(context: Context, private val onMinimize: () -> Unit, private val onLockChanged: (Boolean) -> Unit = {}) : View(context) {
 
     companion object {
         val DEFAULT_TABLE = Quad(34f, 171f, 1133f, 569f)
@@ -491,6 +491,14 @@ class PoolOverlayView(context: Context, private val onMinimize: () -> Unit) : Vi
         val y = event.y
         val pos = Point(x, y)
 
+        // Allow tapping HUD at top center to toggle lock
+        if (event.action == MotionEvent.ACTION_DOWN && y in 0f..70f && x in (width / 2f - 250f)..(width / 2f + 250f)) {
+            toggleLock()
+            return true
+        }
+
+        if (locked) return false // Pass touch through to game when locked
+
         when (event.action) {
             MotionEvent.ACTION_DOWN -> {
                 if (carrying != null) {
@@ -608,7 +616,8 @@ class PoolOverlayView(context: Context, private val onMinimize: () -> Unit) : Vi
 
     fun toggleLock() {
         locked = !locked
-        toast(if (locked) "Locked 🔒" else "Unlocked 🔓")
+        toast(if (locked) "Locked 🔒 (Click-through enabled)" else "Unlocked 🔓 (Editing mode)")
+        onLockChanged(locked)
         invalidate()
     }
 

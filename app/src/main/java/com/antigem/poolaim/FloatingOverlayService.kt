@@ -12,15 +12,21 @@ class FloatingOverlayService : Service() {
 
     private var windowManager: WindowManager? = null
     private var overlayView: PoolOverlayView? = null
+    private lateinit var windowParams: WindowManager.LayoutParams
 
     override fun onBind(intent: Intent?): IBinder? = null
 
     override fun onCreate() {
         super.onCreate()
         windowManager = getSystemService(WINDOW_SERVICE) as WindowManager
-        overlayView = PoolOverlayView(this) {
-            stopSelf()
-        }
+
+        overlayView = PoolOverlayView(
+            this,
+            onMinimize = { stopSelf() },
+            onLockChanged = { locked ->
+                updateTouchability(locked)
+            }
+        )
 
         val layoutParamType = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
             WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY
@@ -29,7 +35,7 @@ class FloatingOverlayService : Service() {
             WindowManager.LayoutParams.TYPE_PHONE
         }
 
-        val params = WindowManager.LayoutParams(
+        windowParams = WindowManager.LayoutParams(
             WindowManager.LayoutParams.MATCH_PARENT,
             WindowManager.LayoutParams.MATCH_PARENT,
             layoutParamType,
@@ -43,7 +49,19 @@ class FloatingOverlayService : Service() {
             gravity = Gravity.TOP or Gravity.START
         }
 
-        windowManager?.addView(overlayView, params)
+        windowManager?.addView(overlayView, windowParams)
+    }
+
+    private fun updateTouchability(locked: Boolean) {
+        if (windowManager == null || overlayView == null) return
+        if (locked) {
+            // Click-through: pass touches to game underneath
+            windowParams.flags = windowParams.flags or WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE
+        } else {
+            // Interactive: capture touches for editing table/balls
+            windowParams.flags = windowParams.flags and WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE.inv()
+        }
+        windowManager?.updateViewLayout(overlayView, windowParams)
     }
 
     override fun onDestroy() {
