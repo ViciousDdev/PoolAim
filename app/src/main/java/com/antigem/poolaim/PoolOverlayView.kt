@@ -8,10 +8,14 @@ import android.view.MotionEvent
 import android.view.View
 import kotlin.math.*
 
-class PoolOverlayView(context: Context, private val onMinimize: () -> Unit, private val onLockChanged: (Boolean) -> Unit = {}) : View(context) {
+class PoolOverlayView(
+    context: Context,
+    private val onMinimize: () -> Unit,
+    private val onLockChanged: (Boolean) -> Unit = {}
+) : View(context) {
 
     companion object {
-        val DEFAULT_TABLE = Quad(34f, 171f, 1133f, 569f)
+        val DEFAULT_TABLE = Quad(100f, 100f, 1100f, 600f)
     }
 
     private val flags = mutableMapOf(
@@ -28,14 +32,14 @@ class PoolOverlayView(context: Context, private val onMinimize: () -> Unit, priv
     var locked = false
     var showHelp = false
     var showMenu = false
-    var lineThickness = 3f
+    var lineThickness = 4f
     var windowOpacity = 0.95f
     var colorUniversal = Color.WHITE
 
     private var tableRect = DEFAULT_TABLE
     private var p1 = Point(300f, 350f)
     private var p2 = Point(800f, 350f)
-    private var marker = Point(583f, 370f)
+    private var marker = Point(550f, 350f)
     private var lastTarget = "p2"
 
     private var carrying: String? = null
@@ -44,11 +48,11 @@ class PoolOverlayView(context: Context, private val onMinimize: () -> Unit, priv
     private var snapActive = false
     private var snapEndpoint: Point? = null
 
-    private val cornerRadius = 22f
-    private val pocketRadius = 22f
-    private val handleRadius = 22f
-    private val gripSize = 32f
-    private val snapThresh = 35f
+    private val cornerRadius = 24f
+    private val pocketRadius = 24f
+    private val handleRadius = 24f
+    private val gripSize = 36f
+    private val snapThresh = 40f
 
     private var t0 = System.currentTimeMillis()
     private val handler = Handler(Looper.getMainLooper())
@@ -65,8 +69,14 @@ class PoolOverlayView(context: Context, private val onMinimize: () -> Unit, priv
 
     init {
         isFocusableInTouchMode = true
-        resetLayout()
         startAnimationLoop()
+    }
+
+    override fun onSizeChanged(w: Int, h: Int, oldw: Int, oldh: Int) {
+        super.onSizeChanged(w, h, oldw, oldh)
+        if (w > 0 && h > 0 && tableRect == DEFAULT_TABLE) {
+            autoFitTable(w.toFloat(), h.toFloat())
+        }
     }
 
     private fun startAnimationLoop() {
@@ -82,14 +92,17 @@ class PoolOverlayView(context: Context, private val onMinimize: () -> Unit, priv
     private val t: Float
         get() = (System.currentTimeMillis() - t0) / 1000f
 
-    fun resetLayout() {
-        tableRect = Quad(100f, 200f, 1000f, 600f)
-        p1 = Point(300f, 400f)
-        p2 = Point(800f, 400f)
-        marker = Point(550f, 400f)
-        lastTarget = "p2"
-        snapActive = false
-        snapEndpoint = null
+    fun autoFitTable(sw: Float = width.toFloat(), sh: Float = height.toFloat()) {
+        if (sw <= 0f || sh <= 0f) return
+        val tw = sw * 0.85f
+        val th = tw * 0.52f
+        val left = (sw - tw) / 2f
+        val top = (sh - th) / 2f + 20f
+        tableRect = Quad(left, top, left + tw, top + th)
+        p1 = Point(left + tw * 0.25f, top + th * 0.5f)
+        p2 = Point(left + tw * 0.75f, top + th * 0.5f)
+        marker = Point(left + tw * 0.5f, top + th * 0.5f)
+        toast("Table auto-fitted to screen ✔")
         invalidate()
     }
 
@@ -104,12 +117,21 @@ class PoolOverlayView(context: Context, private val onMinimize: () -> Unit, priv
         flags[name] = value
         if (name == "animate") startAnimationLoop()
         if (notify) {
-            toast("$name: ${if (value) "ON" else "OFF"}")
+            val label = when(name) {
+                "lines" -> "Pocket lines"
+                "single" -> "Aim line"
+                "bank" -> "Bank shot"
+                "double_bank" -> "Double bank"
+                "ghost" -> "Ghost ball"
+                "hud" -> "HUD"
+                "animate" -> "Animations"
+                "snap" -> "Snap"
+                else -> name
+            }
+            toast("$label: ${if (value) "ON" else "OFF"}")
         }
         invalidate()
     }
-
-    fun getFlags(): Map<String, Boolean> = flags
 
     private fun rgba(alpha: Int): Int {
         val r = Color.red(colorUniversal)
@@ -124,7 +146,7 @@ class PoolOverlayView(context: Context, private val onMinimize: () -> Unit, priv
 
         val borderPaint = Paint().apply {
             color = Color.WHITE
-            strokeWidth = 3f
+            strokeWidth = 3.5f
             style = Paint.Style.STROKE
             isAntiAlias = true
             strokeCap = Paint.Cap.ROUND
@@ -147,7 +169,7 @@ class PoolOverlayView(context: Context, private val onMinimize: () -> Unit, priv
         val pockets = Geometry.pocketCenters(tableRect)
         val pocketPaint = Paint().apply {
             color = colorUniversal
-            strokeWidth = 1f
+            strokeWidth = 1.5f
             style = Paint.Style.STROKE
             isAntiAlias = true
         }
@@ -184,7 +206,7 @@ class PoolOverlayView(context: Context, private val onMinimize: () -> Unit, priv
             val maxBanks = if (flags["double_bank"] == true) 4 else 2
             val bankPaint = Paint().apply {
                 color = colorUniversal
-                strokeWidth = max(2f, thick + 1f)
+                strokeWidth = max(2.5f, thick + 1.5f)
                 style = Paint.Style.STROKE
                 isAntiAlias = true
                 strokeCap = Paint.Cap.ROUND
@@ -220,9 +242,9 @@ class PoolOverlayView(context: Context, private val onMinimize: () -> Unit, priv
                 }
                 snapped = snapActive && snapEndpoint != null
                 if (snapped && snapEndpoint != null) {
-                    val pr = pocketRadius + 3f + 5f * pulse()
-                    drawRing(canvas, snapEndpoint!!, pr, rgba((120 + 130 * pulse()).toInt()), 2f)
-                    drawRing(canvas, snapEndpoint!!, pocketRadius + 2f, rgba(255), 1f)
+                    val pr = pocketRadius + 4f + 6f * pulse()
+                    drawRing(canvas, snapEndpoint!!, pr, rgba((120 + 130 * pulse()).toInt()), 2.5f)
+                    drawRing(canvas, snapEndpoint!!, pocketRadius + 2f, rgba(255), 1.5f)
                 }
             }
 
@@ -236,7 +258,7 @@ class PoolOverlayView(context: Context, private val onMinimize: () -> Unit, priv
                         style = Paint.Style.FILL
                         isAntiAlias = true
                     }
-                    canvas.drawCircle(seg.second.first, seg.second.second, 3.5f, dotPaint)
+                    canvas.drawCircle(seg.second.first, seg.second.second, 4.5f, dotPaint)
                 }
             }
         }
@@ -248,24 +270,24 @@ class PoolOverlayView(context: Context, private val onMinimize: () -> Unit, priv
         }
 
         // Handles (Ball C and 8)
-        canvas.drawCircle(p1.first, p1.second, pocketRadius, borderPaint)
-        canvas.drawCircle(p2.first, p2.second, pocketRadius, borderPaint)
+        canvas.drawCircle(p1.first, p1.second, handleRadius, borderPaint)
+        canvas.drawCircle(p2.first, p2.second, handleRadius, borderPaint)
         if (carrying != null) {
             val c = if (carrying == "p1") p1 else p2
-            drawRing(canvas, c, pocketRadius + 4f + 4f * pulse(), rgba(210), 2f)
+            drawRing(canvas, c, handleRadius + 6f + 4f * pulse(), rgba(210), 2.5f)
         }
 
         val textPaint = Paint().apply {
-            color = Color.argb(230, 255, 255, 255)
-            textSize = 24f
+            color = Color.argb(240, 255, 255, 255)
+            textSize = 28f
             isAntiAlias = true
             textAlign = Paint.Align.CENTER
             typeface = Typeface.DEFAULT_BOLD
         }
-        canvas.drawText("C", p1.first, p1.second + 8f, textPaint)
-        canvas.drawText("8", p2.first, p2.second + 8f, textPaint)
+        canvas.drawText("C", p1.first, p1.second + 10f, textPaint)
+        canvas.drawText("8", p2.first, p2.second + 10f, textPaint)
 
-        // Grips
+        // Grips (only shown when Unlocked)
         if (!locked) {
             val gripPaint = Paint().apply {
                 color = Color.WHITE
@@ -281,15 +303,9 @@ class PoolOverlayView(context: Context, private val onMinimize: () -> Unit, priv
             paintHud(canvas, info, segments, snapped)
         }
         paintToasts(canvas)
-        if (showHelp) {
-            paintHelp(canvas)
-        }
         paintMenuButton(canvas)
         if (showMenu) {
             paintSettingsMenu(canvas)
-        }
-        if (!locked) {
-            paintBottomToolbar(canvas)
         }
     }
 
@@ -312,14 +328,14 @@ class PoolOverlayView(context: Context, private val onMinimize: () -> Unit, priv
     private fun drawShadowLine(canvas: Canvas, a: Point, b: Point) {
         val outerPaint = Paint().apply {
             color = rgba(30)
-            strokeWidth = max(2f, pocketRadius)
+            strokeWidth = max(3f, pocketRadius * 0.8f)
             style = Paint.Style.STROKE
             isAntiAlias = true
             strokeCap = Paint.Cap.ROUND
         }
         val innerPaint = Paint().apply {
             color = rgba(70)
-            strokeWidth = max(2f, pocketRadius * 0.6f)
+            strokeWidth = max(2f, pocketRadius * 0.5f)
             style = Paint.Style.STROKE
             isAntiAlias = true
             strokeCap = Paint.Cap.ROUND
@@ -332,11 +348,11 @@ class PoolOverlayView(context: Context, private val onMinimize: () -> Unit, priv
         if (flags["animate"] != true) return
         val flowPaint = Paint().apply {
             color = rgba(230)
-            strokeWidth = max(1.5f, lineThickness * 0.6f)
+            strokeWidth = max(2f, lineThickness * 0.6f)
             style = Paint.Style.STROKE
             isAntiAlias = true
             strokeCap = Paint.Cap.ROUND
-            pathEffect = DashPathEffect(floatArrayOf(10f, 160f), (-t * speed))
+            pathEffect = DashPathEffect(floatArrayOf(12f, 180f), (-t * speed))
         }
         canvas.drawLine(a.first, a.second, b.first, b.second, flowPaint)
     }
@@ -362,7 +378,7 @@ class PoolOverlayView(context: Context, private val onMinimize: () -> Unit, priv
 
         val dashPaint = Paint().apply {
             color = rgba(220)
-            strokeWidth = max(1.5f, lineThickness * 0.7f)
+            strokeWidth = max(2f, lineThickness * 0.7f)
             style = Paint.Style.STROKE
             isAntiAlias = true
             pathEffect = DashPathEffect(floatArrayOf(15f, 15f), 0f)
@@ -372,7 +388,7 @@ class PoolOverlayView(context: Context, private val onMinimize: () -> Unit, priv
 
         val cueGhostPaint = Paint().apply {
             color = rgba(120)
-            strokeWidth = 1.5f
+            strokeWidth = 2f
             style = Paint.Style.STROKE
             isAntiAlias = true
             pathEffect = DashPathEffect(floatArrayOf(10f, 10f), 0f)
@@ -385,25 +401,25 @@ class PoolOverlayView(context: Context, private val onMinimize: () -> Unit, priv
             isAntiAlias = true
         }
         canvas.drawCircle(ghost.first, ghost.second, ballRadius, ghostBallPaint)
-        drawRing(canvas, ghost, ballRadius, rgba(255), 1.8f)
-        drawRing(canvas, pocket, pocketRadius + 4f + 3f * pulse(), rgba(190), 2f)
+        drawRing(canvas, ghost, ballRadius, rgba(255), 2f)
+        drawRing(canvas, pocket, pocketRadius + 4f + 3f * pulse(), rgba(190), 2.5f)
 
         return mapOf("pocket" to (idx + 1), "angle" to angle, "length" to (Geometry.dist(p1, p2) + Geometry.dist(p2, pocket)))
     }
 
     private fun paintHud(canvas: Canvas, info: Map<String, Any>?, segments: List<Pair<Point, Point>>, snapped: Boolean) {
-        val parts = mutableListOf(if (locked) "🔒 Locked" else "🔓 Unlocked")
+        val parts = mutableListOf(if (locked) "🔒 Locked (Playing)" else "🔓 Unlocked (Editing)")
         if (info != null) {
             val angle = info["angle"] as Float
             val length = info["length"] as Float
             val pocket = info["pocket"] as Int
             val diff = Geometry.difficulty(angle, length, tableRect.width())
-            parts.add("Cut ${angle.toInt()}° → pocket $pocket")
+            parts.add("Cut ${angle.toInt()}° → P$pocket")
             parts.add(diff)
         }
         if (segments.isNotEmpty()) {
-            parts.add("${max(0, segments.size - 1)} bank${if (segments.size != 2) "s" else ""}")
-            if (snapped) parts.add("pocketed ✔")
+            parts.add("${max(0, segments.size - 1)} bank")
+            if (snapped) parts.add("✔")
         }
         val text = parts.joinToString("   ·   ")
         drawPill(canvas, text, width / 2f, 35f, true)
@@ -411,16 +427,16 @@ class PoolOverlayView(context: Context, private val onMinimize: () -> Unit, priv
 
     private fun drawPill(canvas: Canvas, text: String, cx: Float, cy: Float, accent: Boolean) {
         val paint = Paint().apply {
-            textSize = 28f
+            textSize = 24f
             isAntiAlias = true
             typeface = Typeface.DEFAULT_BOLD
         }
-        val w = paint.measureText(text) + 50f
-        val h = 44f
+        val w = paint.measureText(text) + 40f
+        val h = 42f
         val rect = RectF(cx - w / 2f, cy - h / 2f, cx + w / 2f, cy + h / 2f)
 
         val bgPaint = Paint().apply {
-            color = Color.argb(215, 15, 17, 23)
+            color = Color.argb(230, 15, 17, 23)
             style = Paint.Style.FILL
             isAntiAlias = true
         }
@@ -429,7 +445,7 @@ class PoolOverlayView(context: Context, private val onMinimize: () -> Unit, priv
         if (accent) {
             val border = Paint().apply {
                 color = rgba(160)
-                strokeWidth = 1f
+                strokeWidth = 1.5f
                 style = Paint.Style.STROKE
                 isAntiAlias = true
             }
@@ -437,59 +453,20 @@ class PoolOverlayView(context: Context, private val onMinimize: () -> Unit, priv
         }
 
         val textPaint = Paint().apply {
-            color = Color.argb(240, 240, 242, 248)
-            textSize = 28f
+            color = Color.argb(245, 240, 242, 248)
+            textSize = 22f
             isAntiAlias = true
             textAlign = Paint.Align.CENTER
             typeface = Typeface.DEFAULT_BOLD
         }
-        canvas.drawText(text, cx, cy + 10f, textPaint)
+        canvas.drawText(text, cx, cy + 8f, textPaint)
     }
 
     private fun paintToasts(canvas: Canvas) {
         val now = System.currentTimeMillis()
         toasts.removeAll { now - it.second > 2000 }
         for ((i, toast) in toasts.reversed().withIndex()) {
-            drawPill(canvas, toast.first, width / 2f, height - 100f - i * 60f, true)
-        }
-    }
-
-    private fun paintHelp(canvas: Canvas) {
-        val boxWidth = min(width - 80f, 600f)
-        val boxHeight = 700f
-        val left = (width - boxWidth) / 2f
-        val top = (height - boxHeight) / 2f
-        val rect = RectF(left, top, left + boxWidth, top + boxHeight)
-
-        val bgPaint = Paint().apply {
-            color = Color.argb(240, 18, 20, 27)
-            style = Paint.Style.FILL
-            isAntiAlias = true
-        }
-        canvas.drawRoundRect(rect, 24f, 24f, bgPaint)
-
-        val textPaint = Paint().apply {
-            color = Color.WHITE
-            textSize = 32f
-            isAntiAlias = true
-            typeface = Typeface.DEFAULT_BOLD
-        }
-        canvas.drawText("Pool Aim — Guide", left + 40f, top + 60f, textPaint)
-
-        val descPaint = Paint().apply {
-            color = Color.argb(215, 215, 218, 228)
-            textSize = 24f
-            isAntiAlias = true
-        }
-        val guides = listOf(
-            "• Drag table inside to move it.",
-            "• Drag corner/edge grips to resize table.",
-            "• Drag 'C' (cue ball) and '8' (object ball) to place them.",
-            "• Pockets snap automatically when close.",
-            "• Use settings or buttons to toggle features."
-        )
-        for ((i, g) in guides.withIndex()) {
-            canvas.drawText(g, left + 40f, top + 120f + i * 50f, descPaint)
+            drawPill(canvas, toast.first, width / 2f, height - 60f - i * 50f, true)
         }
     }
 
@@ -498,86 +475,65 @@ class PoolOverlayView(context: Context, private val onMinimize: () -> Unit, priv
         val y = event.y
         val pos = Point(x, y)
 
-        if (event.action == MotionEvent.ACTION_DOWN) {
-            // Tapping HUD at top center to toggle lock
-            if (y in 0f..70f && x in (width / 2f - 250f)..(width / 2f + 250f)) {
-                toggleLock()
-                return true
-            }
-            // Tapping menu button (☰)
-            if (Geometry.dist(pos, Point(70f, 130f)) <= 35f) {
-                showMenu = !showMenu
-                invalidate()
-                return true
-            }
-            // Tapping bottom toolbar when unlocked
-            if (!locked && y >= height - 90f) {
-                val tbWidth = min(width - 40f, 600f)
-                val tbLeft = (width - tbWidth) / 2f
-                if (x in tbLeft..(tbLeft + tbWidth)) {
-                    val btnW = tbWidth / 4f
-                    val btnIdx = ((x - tbLeft) / btnW).toInt()
-                    when (btnIdx) {
-                        0 -> toggleLock()
-                        1 -> autoFitTable()
-                        2 -> swapBalls()
-                        3 -> { showMenu = !showMenu; invalidate() }
-                    }
-                    return true
-                }
-            }
-            // Tapping inside settings menu when open
-            if (showMenu) {
-                val boxWidth = 340f
-                val boxHeight = 540f
-                val left = 40f
-                val top = 175f
-                if (x in left..(left + boxWidth) && y in top..(top + boxHeight)) {
-                    val relY = y - (top + 90f)
-                    val idx = (relY / 45f).toInt()
-                    val keys = listOf("lines", "single", "bank", "double_bank", "ghost", "hud", "animate", "snap")
-                    if (idx in keys.indices && relY >= 0f) {
-                        val k = keys[idx]
-                        setFlag(k, flags[k] != true, notify = true)
-                    } else if (y >= top + 460f && y <= top + 500f) {
-                        if (x <= left + 145f) {
-                            swapBalls()
-                        } else if (x >= left + 155f) {
-                            resetLayout()
-                        }
-                    }
-                    return true
-                } else {
-                    showMenu = false
-                    invalidate()
-                    return true
-                }
-            }
-        }
-
-        if (locked) return false // Pass touch through to game when locked
-
         when (event.action) {
             MotionEvent.ACTION_DOWN -> {
-                if (carrying != null) {
-                    placeBall(carrying!!, pos)
-                    carrying = null
+                // Tapping HUD at top center to toggle lock/unlock
+                if (y in 0f..70f && x in (width / 2f - 250f)..(width / 2f + 250f)) {
+                    toggleLock()
+                    return true
+                }
+                // Tapping menu button (☰)
+                if (Geometry.dist(pos, Point(70f, 60f)) <= 35f) {
+                    showMenu = !showMenu
                     invalidate()
                     return true
                 }
+                // Tapping inside settings menu when open
+                if (showMenu) {
+                    val boxWidth = 360f
+                    val boxHeight = 560f
+                    val left = 30f
+                    val top = 110f
+                    if (x in left..(left + boxWidth) && y in top..(top + boxHeight)) {
+                        val relY = y - (top + 80f)
+                        val idx = (relY / 45f).toInt()
+                        val keys = listOf("lines", "single", "bank", "double_bank", "ghost", "hud", "animate", "snap")
+                        if (idx in keys.indices && relY >= 0f) {
+                            val k = keys[idx]
+                            setFlag(k, flags[k] != true, notify = true)
+                        } else if (y >= top + 470f && y <= top + 520f) {
+                            if (x <= left + 165f) {
+                                autoFitTable()
+                            } else {
+                                swapBalls()
+                            }
+                        }
+                        invalidate()
+                        return true
+                    } else {
+                        showMenu = false
+                        invalidate()
+                        return true
+                    }
+                }
+
+                // Interaction with balls C (p1) and 8 (p2) is ALWAYS active (even when locked)
                 for (name in listOf("p1", "p2")) {
                     val pt = if (name == "p1") p1 else p2
-                    if (Geometry.dist(pos, pt) <= handleRadius * 1.5f) {
+                    if (Geometry.dist(pos, pt) <= handleRadius * 1.8f) {
                         carrying = name
                         lastTarget = name
                         invalidate()
                         return true
                     }
                 }
-                if (Geometry.dist(pos, marker) <= pocketRadius * 1.5f) {
+
+                if (Geometry.dist(pos, marker) <= pocketRadius * 1.8f) {
                     draggingHandle = "marker"
                     return true
                 }
+
+                // Table dragging and grips are ONLY active when UNLOCKED
                 if (!locked) {
                     val grips = getGripPoints()
                     for ((i, gp) in grips.withIndex()) {
@@ -604,7 +560,7 @@ class PoolOverlayView(context: Context, private val onMinimize: () -> Unit, priv
                     invalidate()
                     return true
                 }
-                if (draggingHandle is Pair<*, *>) {
+                if (!locked && draggingHandle is Pair<*, *>) {
                     val pair = draggingHandle as Pair<*, *>
                     if (pair.first == "grip") {
                         val idx = pair.second as Int
@@ -628,7 +584,7 @@ class PoolOverlayView(context: Context, private val onMinimize: () -> Unit, priv
                         return true
                     }
                 }
-                if (draggingHandle == "table") {
+                if (!locked && draggingHandle == "table") {
                     val w = tableRect.width()
                     val h = tableRect.height()
                     val newLeft = x - carryOffset.first
@@ -674,7 +630,7 @@ class PoolOverlayView(context: Context, private val onMinimize: () -> Unit, priv
 
     fun toggleLock() {
         locked = !locked
-        toast(if (locked) "Locked 🔒 (Click-through enabled)" else "Unlocked 🔓 (Editing mode)")
+        toast(if (locked) "Locked 🔒 (Table fixed, aiming active)" else "Unlocked 🔓 (Table editable)")
         onLockChanged(locked)
         invalidate()
     }
@@ -696,24 +652,24 @@ class PoolOverlayView(context: Context, private val onMinimize: () -> Unit, priv
             style = Paint.Style.STROKE
             isAntiAlias = true
         }
-        canvas.drawCircle(70f, 130f, 30f, bg)
-        canvas.drawCircle(70f, 130f, 30f, border)
+        canvas.drawCircle(70f, 60f, 28f, bg)
+        canvas.drawCircle(70f, 60f, 28f, border)
 
         val tp = Paint().apply {
             color = Color.WHITE
-            textSize = 32f
+            textSize = 28f
             isAntiAlias = true
             textAlign = Paint.Align.CENTER
             typeface = Typeface.DEFAULT_BOLD
         }
-        canvas.drawText("☰", 70f, 141f, tp)
+        canvas.drawText("☰", 70f, 69f, tp)
     }
 
     private fun paintSettingsMenu(canvas: Canvas) {
-        val boxWidth = 340f
-        val boxHeight = 540f
-        val left = 40f
-        val top = 175f
+        val boxWidth = 360f
+        val boxHeight = 560f
+        val left = 30f
+        val top = 110f
         val rect = RectF(left, top, left + boxWidth, top + boxHeight)
 
         val bg = Paint().apply {
@@ -732,11 +688,11 @@ class PoolOverlayView(context: Context, private val onMinimize: () -> Unit, priv
 
         val tp = Paint().apply {
             color = Color.WHITE
-            textSize = 28f
+            textSize = 26f
             isAntiAlias = true
             typeface = Typeface.DEFAULT_BOLD
         }
-        canvas.drawText("⚙️ Pool Aim Settings", left + 20f, top + 45f, tp)
+        canvas.drawText("⚙️ Pool Aim Settings", left + 20f, top + 42f, tp)
 
         val items = listOf(
             Pair("Pocket lines", "lines"),
@@ -756,7 +712,7 @@ class PoolOverlayView(context: Context, private val onMinimize: () -> Unit, priv
         }
 
         for ((i, item) in items.withIndex()) {
-            val y = top + 90f + i * 45f
+            val y = top + 85f + i * 45f
             canvas.drawText(item.first, left + 20f, y, itemPaint)
             val active = flags[item.second] == true
             val statusPaint = Paint().apply {
@@ -770,14 +726,14 @@ class PoolOverlayView(context: Context, private val onMinimize: () -> Unit, priv
         }
 
         // Action buttons at bottom
-        val btnY = top + 460f
+        val btnY = top + 470f
         val btnPaint = Paint().apply {
-            color = Color.argb(40, 255, 255, 255)
+            color = Color.argb(60, 255, 255, 255)
             style = Paint.Style.FILL
             isAntiAlias = true
         }
-        canvas.drawRoundRect(RectF(left + 20f, btnY, left + 145f, btnY + 40f), 10f, 10f, btnPaint)
-        canvas.drawRoundRect(RectF(left + 155f, btnY, left + boxWidth - 20f, btnY + 40f), 10f, 10f, btnPaint)
+        canvas.drawRoundRect(RectF(left + 20f, btnY, left + 165f, btnY + 44f), 12f, 12f, btnPaint)
+        canvas.drawRoundRect(RectF(left + 175f, btnY, left + boxWidth - 20f, btnY + 44f), 12f, 12f, btnPaint)
 
         val btnText = Paint().apply {
             color = Color.WHITE
@@ -786,68 +742,7 @@ class PoolOverlayView(context: Context, private val onMinimize: () -> Unit, priv
             textAlign = Paint.Align.CENTER
             typeface = Typeface.DEFAULT_BOLD
         }
-        canvas.drawText("Swap Balls", left + 82.5f, btnY + 26f, btnText)
-        canvas.drawText("Reset Table", left + 247.5f, btnY + 26f, btnText)
-    }
-
-    fun autoFitTable() {
-        val sw = width.toFloat()
-        val sh = height.toFloat()
-        if (sw <= 0f || sh <= 0f) return
-        val tw = sw * 0.85f
-        val th = tw * 0.55f
-        val left = (sw - tw) / 2f
-        val top = (sh - th) / 2f - 40f
-        tableRect = Quad(left, top, left + tw, top + th)
-        p1 = Point(left + tw * 0.25f, top + th * 0.5f)
-        p2 = Point(left + tw * 0.75f, top + th * 0.5f)
-        marker = Point(left + tw * 0.5f, top + th * 0.5f)
-        toast("Table auto-fitted to screen ✔")
-        invalidate()
-    }
-
-    private fun paintBottomToolbar(canvas: Canvas) {
-        val tbWidth = min(width - 40f, 600f)
-        val tbLeft = (width - tbWidth) / 2f
-        val tbTop = height - 85f
-        val tbBottom = height - 25f
-        val rect = RectF(tbLeft, tbTop, tbLeft + tbWidth, tbBottom)
-
-        val bg = Paint().apply {
-            color = Color.argb(235, 20, 22, 30)
-            style = Paint.Style.FILL
-            isAntiAlias = true
-        }
-        val border = Paint().apply {
-            color = Color.argb(80, 255, 255, 255)
-            strokeWidth = 1.5f
-            style = Paint.Style.STROKE
-            isAntiAlias = true
-        }
-        canvas.drawRoundRect(rect, 16f, 16f, bg)
-        canvas.drawRoundRect(rect, 16f, 16f, border)
-
-        val btnW = tbWidth / 4f
-        val labels = listOf("🔒 Lock", "📐 Auto-Fit", "🔄 Swap", "⚙️ Menu")
-        val tp = Paint().apply {
-            color = Color.WHITE
-            textSize = 20f
-            isAntiAlias = true
-            textAlign = Paint.Align.CENTER
-            typeface = Typeface.DEFAULT_BOLD
-        }
-        val divider = Paint().apply {
-            color = Color.argb(40, 255, 255, 255)
-            strokeWidth = 1f
-        }
-
-        for (i in 0 until 4) {
-            val cx = tbLeft + btnW * i + btnW / 2f
-            canvas.drawText(labels[i], cx, tbTop + 37f, tp)
-            if (i > 0) {
-                val dx = tbLeft + btnW * i
-                canvas.drawLine(dx, tbTop + 10f, dx, tbBottom - 10f, divider)
-            }
-        }
+        canvas.drawText("📐 Auto-Fit", left + 92.5f, btnY + 28f, btnText)
+        canvas.drawText("🔄 Swap C/8", left + 267.5f, btnY + 28f, btnText)
     }
 }

@@ -32,7 +32,7 @@ class FloatingOverlayService : Service() {
         val notification: Notification = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
             NotificationCompat.Builder(this, CHANNEL_ID)
                 .setContentTitle("Pool Aim Active")
-                .setContentText("Aim overlay is running. Tap to manage.")
+                .setContentText("Aim overlay is running.")
                 .setSmallIcon(android.R.drawable.ic_menu_compass)
                 .setPriority(NotificationCompat.PRIORITY_LOW)
                 .build()
@@ -53,7 +53,7 @@ class FloatingOverlayService : Service() {
             this,
             onMinimize = { stopSelf() },
             onLockChanged = { locked ->
-                updateTouchability(locked)
+                // No need to pass-through touches; overlay stays fully interactive for menu and aim tools
             }
         )
 
@@ -88,21 +88,11 @@ class FloatingOverlayService : Service() {
                 "Pool Aim Service Channel",
                 NotificationManager.IMPORTANCE_LOW
             ).apply {
-                description = "Keeps Pool Aim floating overlay running stable over games"
+                description = "Keeps Pool Aim floating overlay running stable"
             }
             val manager = getSystemService(NotificationManager::class.java)
             manager?.createNotificationChannel(channel)
         }
-    }
-
-    private fun updateTouchability(locked: Boolean) {
-        if (windowManager == null || overlayView == null) return
-        if (locked) {
-            windowParams.flags = windowParams.flags or WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE
-        } else {
-            windowParams.flags = windowParams.flags and WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE.inv()
-        }
-        windowManager?.updateViewLayout(overlayView, windowParams)
     }
 
     override fun onDestroy() {
