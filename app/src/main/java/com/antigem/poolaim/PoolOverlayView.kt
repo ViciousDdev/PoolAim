@@ -511,69 +511,113 @@ class PoolOverlayView(
         val y = event.y
         val pos = Point(x, y)
 
-        when (event.action) {
-            MotionEvent.ACTION_DOWN -> {
-                // Tapping HUD at top center to cycle modes (Home -> Playing -> Editing -> Home)
-                if (y in 0f..70f && x in (width / 2f - 250f)..(width / 2f + 250f)) {
-                    cycleMode()
-                    return true
-                }
-                // Tapping menu button (☰)
-                if (Geometry.dist(pos, Point(70f, 60f)) <= 35f) {
-                    showMenu = !showMenu
-                    invalidate()
-                    return true
-                }
-                // Tapping inside settings menu when open
-                if (showMenu) {
-                    val boxWidth = 360f
-                    val boxHeight = 600f
-                    val left = 30f
-                    val top = 110f
-                    if (x in left..(left + boxWidth) && y in top..(top + boxHeight)) {
-                        // Check if clicked mode buttons at top of menu
-                        if (y >= top + 45f && y <= top + 90f) {
-                            val btnW = (boxWidth - 40f) / 3f
-                            val btnX = x - (left + 20f)
-                            if (btnX in 0f..btnW) {
-                                currentMode = AppMode.HOME
-                                toast("Mode: Home 🏠")
-                            } else if (btnX in btnW..(btnW * 2f)) {
-                                currentMode = AppMode.PLAYING
-                                toast("Mode: Playing 🔒")
-                            } else if (btnX in (btnW * 2f)..boxWidth) {
-                                currentMode = AppMode.EDITING
-                                toast("Mode: Editing 🔓")
-                            }
-                            invalidate()
-                            return true
+        if (event.action == MotionEvent.ACTION_DOWN) {
+            // Tapping HUD at top center to cycle modes (Home -> Playing -> Editing -> Home)
+            if (y in 0f..70f && x in (width / 2f - 250f)..(width / 2f + 250f)) {
+                cycleMode()
+                return true
+            }
+            // Tapping menu button (☰)
+            if (Geometry.dist(pos, Point(70f, 60f)) <= 35f) {
+                showMenu = !showMenu
+                invalidate()
+                return true
+            }
+            // Tapping inside settings menu when open
+            if (showMenu) {
+                val boxWidth = 360f
+                val boxHeight = 600f
+                val left = 30f
+                val top = 110f
+                if (x in left..(left + boxWidth) && y in top..(top + boxHeight)) {
+                    if (y >= top + 45f && y <= top + 90f) {
+                        val btnW = (boxWidth - 40f) / 3f
+                        val btnX = x - (left + 20f)
+                        if (btnX in 0f..btnW) {
+                            currentMode = AppMode.HOME
+                            toast("Mode: Home 🏠")
+                        } else if (btnX in btnW..(btnW * 2f)) {
+                            currentMode = AppMode.PLAYING
+                            toast("Mode: Playing 🔒")
+                        } else if (btnX in (btnW * 2f)..boxWidth) {
+                            currentMode = AppMode.EDITING
+                            toast("Mode: Editing 🔓")
                         }
-
-                        val relY = y - (top + 130f)
-                        val idx = (relY / 45f).toInt()
-                        val keys = listOf("lines", "single", "bank", "double_bank", "ghost", "hud", "animate", "snap")
-                        if (idx in keys.indices && relY >= 0f) {
-                            val k = keys[idx]
-                            setFlag(k, flags[k] != true, notify = true)
-                        } else if (y >= top + 510f && y <= top + 555f) {
-                            if (x <= left + 165f) {
-                                autoFitTable()
-                            } else {
-                                swapBalls()
-                            }
-                        }
-                        invalidate()
-                        return true
-                    } else {
-                        showMenu = false
                         invalidate()
                         return true
                     }
+
+                    val relY = y - (top + 130f)
+                    val idx = (relY / 45f).toInt()
+                    val keys = listOf("lines", "single", "bank", "double_bank", "ghost", "hud", "animate", "snap")
+                    if (idx in keys.indices && relY >= 0f) {
+                        val k = keys[idx]
+                        setFlag(k, flags[k] != true, notify = true)
+                    } else if (y >= top + 510f && y <= top + 555f) {
+                        if (x <= left + 165f) {
+                            autoFitTable()
+                        } else {
+                            swapBalls()
+                        }
+                    }
+                    invalidate()
+                    return true
+                } else {
+                    showMenu = false
+                    invalidate()
+                    return true
                 }
+            }
+        }
 
-                if (currentMode == AppMode.HOME) return false
+        if (currentMode == AppMode.HOME) return false
 
-                // In PLAYING and EDITING modes, ball dragging and aiming work
+        if (currentMode == AppMode.PLAYING) {
+            when (event.action) {
+                MotionEvent.ACTION_DOWN -> {
+                    for (name in listOf("p1", "p2")) {
+                        val pt = if (name == "p1") p1 else p2
+                        if (Geometry.dist(pos, pt) <= handleRadius * 1.8f) {
+                            carrying = name
+                            lastTarget = name
+                            invalidate()
+                            return true
+                        }
+                    }
+                    if (Geometry.dist(pos, marker) <= pocketRadius * 1.8f) {
+                        draggingHandle = "marker"
+                        return true
+                    }
+                    return false // Pass all other touches through to game!
+                }
+                MotionEvent.ACTION_MOVE -> {
+                    if (carrying != null) {
+                        placeBall(carrying!!, pos)
+                        invalidate()
+                        return true
+                    }
+                    if (draggingHandle == "marker") {
+                        marker = Geometry.clampToRect(pos, tableRect)
+                        invalidate()
+                        return true
+                    }
+                    return false
+                }
+                MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
+                    if (carrying != null || draggingHandle != null) {
+                        carrying = null
+                        draggingHandle = null
+                        return true
+                    }
+                    return false
+                }
+            }
+            return false
+        }
+
+        // EDITING mode: capture all touches for table editing and balls
+        when (event.action) {
+            MotionEvent.ACTION_DOWN -> {
                 for (name in listOf("p1", "p2")) {
                     val pt = if (name == "p1") p1 else p2
                     if (Geometry.dist(pos, pt) <= handleRadius * 1.8f) {
@@ -583,30 +627,24 @@ class PoolOverlayView(
                         return true
                     }
                 }
-
                 if (Geometry.dist(pos, marker) <= pocketRadius * 1.8f) {
                     draggingHandle = "marker"
                     return true
                 }
-
-                // Table dragging and grips are ONLY active in EDITING mode
-                if (currentMode == AppMode.EDITING) {
-                    val grips = getGripPoints()
-                    for ((i, gp) in grips.withIndex()) {
-                        if (Geometry.dist(pos, gp) <= gripSize * 1.5f) {
-                            draggingHandle = Pair("grip", i)
-                            return true
-                        }
-                    }
-                    if (tableRect.left <= x && x <= tableRect.right && tableRect.top <= y && y <= tableRect.bottom) {
-                        draggingHandle = "table"
-                        carryOffset = Point(x - tableRect.left, y - tableRect.top)
+                val grips = getGripPoints()
+                for ((i, gp) in grips.withIndex()) {
+                    if (Geometry.dist(pos, gp) <= gripSize * 1.5f) {
+                        draggingHandle = Pair("grip", i)
                         return true
                     }
                 }
+                if (tableRect.left <= x && x <= tableRect.right && tableRect.top <= y && y <= tableRect.bottom) {
+                    draggingHandle = "table"
+                    carryOffset = Point(x - tableRect.left, y - tableRect.top)
+                    return true
+                }
             }
             MotionEvent.ACTION_MOVE -> {
-                if (currentMode == AppMode.HOME) return false
                 if (carrying != null) {
                     placeBall(carrying!!, pos)
                     invalidate()
@@ -617,7 +655,7 @@ class PoolOverlayView(
                     invalidate()
                     return true
                 }
-                if (currentMode == AppMode.EDITING && draggingHandle is Pair<*, *>) {
+                if (draggingHandle is Pair<*, *>) {
                     val pair = draggingHandle as Pair<*, *>
                     if (pair.first == "grip") {
                         val idx = pair.second as Int
@@ -641,7 +679,7 @@ class PoolOverlayView(
                         return true
                     }
                 }
-                if (currentMode == AppMode.EDITING && draggingHandle == "table") {
+                if (draggingHandle == "table") {
                     val w = tableRect.width()
                     val h = tableRect.height()
                     val newLeft = x - carryOffset.first
