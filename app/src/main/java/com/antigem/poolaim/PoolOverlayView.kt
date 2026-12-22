@@ -51,7 +51,7 @@ class PoolOverlayView(context: Context, private val onMinimize: () -> Unit) : Vi
     private val snapThresh = 24f
 
     private var t0 = System.currentTimeMillis()
-    private val handler = Handler(Looper.getMainThreadSelector())
+    private val handler = Handler(Looper.getMainLooper())
     private val animRunnable = object : Runnable {
         override fun run() {
             if (flags["animate"] == true) {
