@@ -284,6 +284,10 @@ class PoolOverlayView(context: Context, private val onMinimize: () -> Unit, priv
         if (showHelp) {
             paintHelp(canvas)
         }
+        paintMenuButton(canvas)
+        if (showMenu) {
+            paintSettingsMenu(canvas)
+        }
     }
 
     private fun getGripPoints(): List<Point> {
@@ -491,10 +495,45 @@ class PoolOverlayView(context: Context, private val onMinimize: () -> Unit, priv
         val y = event.y
         val pos = Point(x, y)
 
-        // Allow tapping HUD at top center to toggle lock
-        if (event.action == MotionEvent.ACTION_DOWN && y in 0f..70f && x in (width / 2f - 250f)..(width / 2f + 250f)) {
-            toggleLock()
-            return true
+        if (event.action == MotionEvent.ACTION_DOWN) {
+            // Tapping HUD at top center to toggle lock
+            if (y in 0f..70f && x in (width / 2f - 250f)..(width / 2f + 250f)) {
+                toggleLock()
+                return true
+            }
+            // Tapping menu button (☰)
+            if (Geometry.dist(pos, Point(70f, 130f)) <= 35f) {
+                showMenu = !showMenu
+                invalidate()
+                return true
+            }
+            // Tapping inside settings menu when open
+            if (showMenu) {
+                val boxWidth = 340f
+                val boxHeight = 540f
+                val left = 40f
+                val top = 175f
+                if (x in left..(left + boxWidth) && y in top..(top + boxHeight)) {
+                    val relY = y - (top + 90f)
+                    val idx = (relY / 45f).toInt()
+                    val keys = listOf("lines", "single", "bank", "double_bank", "ghost", "hud", "animate", "snap")
+                    if (idx in keys.indices && relY >= 0f) {
+                        val k = keys[idx]
+                        setFlag(k, flags[k] != true, notify = true)
+                    } else if (y >= top + 460f && y <= top + 500f) {
+                        if (x <= left + 145f) {
+                            swapBalls()
+                        } else if (x >= left + 155f) {
+                            resetLayout()
+                        }
+                    }
+                    return true
+                } else {
+                    showMenu = false
+                    invalidate()
+                    return true
+                }
+            }
         }
 
         if (locked) return false // Pass touch through to game when locked
@@ -624,5 +663,111 @@ class PoolOverlayView(context: Context, private val onMinimize: () -> Unit, priv
     fun toggleHelp() {
         showHelp = !showHelp
         invalidate()
+    }
+
+    private fun paintMenuButton(canvas: Canvas) {
+        val bg = Paint().apply {
+            color = Color.argb(235, 24, 26, 33)
+            style = Paint.Style.FILL
+            isAntiAlias = true
+        }
+        val border = Paint().apply {
+            color = Color.argb(120, 255, 255, 255)
+            strokeWidth = 2f
+            style = Paint.Style.STROKE
+            isAntiAlias = true
+        }
+        canvas.drawCircle(70f, 130f, 30f, bg)
+        canvas.drawCircle(70f, 130f, 30f, border)
+
+        val tp = Paint().apply {
+            color = Color.WHITE
+            textSize = 32f
+            isAntiAlias = true
+            textAlign = Paint.Align.CENTER
+            typeface = Typeface.DEFAULT_BOLD
+        }
+        canvas.drawText("☰", 70f, 141f, tp)
+    }
+
+    private fun paintSettingsMenu(canvas: Canvas) {
+        val boxWidth = 340f
+        val boxHeight = 540f
+        val left = 40f
+        val top = 175f
+        val rect = RectF(left, top, left + boxWidth, top + boxHeight)
+
+        val bg = Paint().apply {
+            color = Color.argb(245, 20, 22, 30)
+            style = Paint.Style.FILL
+            isAntiAlias = true
+        }
+        val border = Paint().apply {
+            color = Color.argb(80, 255, 255, 255)
+            strokeWidth = 1.5f
+            style = Paint.Style.STROKE
+            isAntiAlias = true
+        }
+        canvas.drawRoundRect(rect, 20f, 20f, bg)
+        canvas.drawRoundRect(rect, 20f, 20f, border)
+
+        val tp = Paint().apply {
+            color = Color.WHITE
+            textSize = 28f
+            isAntiAlias = true
+            typeface = Typeface.DEFAULT_BOLD
+        }
+        canvas.drawText("⚙️ Pool Aim Settings", left + 20f, top + 45f, tp)
+
+        val items = listOf(
+            Pair("Pocket lines", "lines"),
+            Pair("Single aim line", "single"),
+            Pair("Bank shot", "bank"),
+            Pair("Double bank", "double_bank"),
+            Pair("Ghost ball", "ghost"),
+            Pair("Shot HUD", "hud"),
+            Pair("Animations", "animate"),
+            Pair("Snap to pockets", "snap")
+        )
+
+        val itemPaint = Paint().apply {
+            color = Color.argb(230, 232, 234, 240)
+            textSize = 22f
+            isAntiAlias = true
+        }
+
+        for ((i, item) in items.withIndex()) {
+            val y = top + 90f + i * 45f
+            canvas.drawText(item.first, left + 20f, y, itemPaint)
+            val active = flags[item.second] == true
+            val statusPaint = Paint().apply {
+                color = if (active) Color.parseColor("#4CD964") else Color.parseColor("#8A90A2")
+                textSize = 22f
+                isAntiAlias = true
+                textAlign = Paint.Align.RIGHT
+                typeface = Typeface.DEFAULT_BOLD
+            }
+            canvas.drawText(if (active) "ON" else "OFF", left + boxWidth - 20f, y, statusPaint)
+        }
+
+        // Action buttons at bottom
+        val btnY = top + 460f
+        val btnPaint = Paint().apply {
+            color = Color.argb(40, 255, 255, 255)
+            style = Paint.Style.FILL
+            isAntiAlias = true
+        }
+        canvas.drawRoundRect(RectF(left + 20f, btnY, left + 145f, btnY + 40f), 10f, 10f, btnPaint)
+        canvas.drawRoundRect(RectF(left + 155f, btnY, left + boxWidth - 20f, btnY + 40f), 10f, 10f, btnPaint)
+
+        val btnText = Paint().apply {
+            color = Color.WHITE
+            textSize = 20f
+            isAntiAlias = true
+            textAlign = Paint.Align.CENTER
+            typeface = Typeface.DEFAULT_BOLD
+        }
+        canvas.drawText("Swap Balls", left + 82.5f, btnY + 26f, btnText)
+        canvas.drawText("Reset Table", left + 247.5f, btnY + 26f, btnText)
     }
 }

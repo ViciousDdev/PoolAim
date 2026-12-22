@@ -1,5 +1,8 @@
 package com.antigem.poolaim
 
+import android.app.Notification
+import android.app.NotificationChannel
+import android.app.NotificationManager
 import android.app.Service
 import android.content.Intent
 import android.graphics.PixelFormat
@@ -7,8 +10,14 @@ import android.os.Build
 import android.os.IBinder
 import android.view.Gravity
 import android.view.WindowManager
+import androidx.core.app.NotificationCompat
 
 class FloatingOverlayService : Service() {
+
+    companion object {
+        const val CHANNEL_ID = "PoolAimOverlayChannel"
+        const val NOTIFICATION_ID = 1337
+    }
 
     private var windowManager: WindowManager? = null
     private var overlayView: PoolOverlayView? = null
@@ -18,6 +27,26 @@ class FloatingOverlayService : Service() {
 
     override fun onCreate() {
         super.onCreate()
+        createNotificationChannel()
+
+        val notification: Notification = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            NotificationCompat.Builder(this, CHANNEL_ID)
+                .setContentTitle("Pool Aim Active")
+                .setContentText("Aim overlay is running. Tap to manage.")
+                .setSmallIcon(android.R.drawable.ic_menu_compass)
+                .setPriority(NotificationCompat.PRIORITY_LOW)
+                .build()
+        } else {
+            @Suppress("DEPRECATION")
+            Notification.Builder(this)
+                .setContentTitle("Pool Aim Active")
+                .setContentText("Aim overlay is running.")
+                .setSmallIcon(android.R.drawable.ic_menu_compass)
+                .build()
+        }
+
+        startForeground(NOTIFICATION_ID, notification)
+
         windowManager = getSystemService(WINDOW_SERVICE) as WindowManager
 
         overlayView = PoolOverlayView(
@@ -52,13 +81,25 @@ class FloatingOverlayService : Service() {
         windowManager?.addView(overlayView, windowParams)
     }
 
+    private fun createNotificationChannel() {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            val channel = NotificationChannel(
+                CHANNEL_ID,
+                "Pool Aim Service Channel",
+                NotificationManager.IMPORTANCE_LOW
+            ).apply {
+                description = "Keeps Pool Aim floating overlay running stable over games"
+            }
+            val manager = getSystemService(NotificationManager::class.java)
+            manager?.createNotificationChannel(channel)
+        }
+    }
+
     private fun updateTouchability(locked: Boolean) {
         if (windowManager == null || overlayView == null) return
         if (locked) {
-            // Click-through: pass touches to game underneath
             windowParams.flags = windowParams.flags or WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE
         } else {
-            // Interactive: capture touches for editing table/balls
             windowParams.flags = windowParams.flags and WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE.inv()
         }
         windowManager?.updateViewLayout(overlayView, windowParams)
