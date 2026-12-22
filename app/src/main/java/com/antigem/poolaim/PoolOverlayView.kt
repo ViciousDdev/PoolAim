@@ -512,10 +512,19 @@ class PoolOverlayView(context: Context, private val onMinimize: () -> Unit) : Vi
                     draggingHandle = "marker"
                     return true
                 }
-                if (!locked && tableRect.left <= x && x <= tableRect.right && tableRect.top <= y && y <= tableRect.bottom) {
-                    draggingHandle = "table"
-                    carryOffset = Point(x - tableRect.left, y - tableRect.top)
-                    return true
+                if (!locked) {
+                    val grips = getGripPoints()
+                    for ((i, gp) in grips.withIndex()) {
+                        if (Geometry.dist(pos, gp) <= gripSize * 1.5f) {
+                            draggingHandle = Pair("grip", i)
+                            return true
+                        }
+                    }
+                    if (tableRect.left <= x && x <= tableRect.right && tableRect.top <= y && y <= tableRect.bottom) {
+                        draggingHandle = "table"
+                        carryOffset = Point(x - tableRect.left, y - tableRect.top)
+                        return true
+                    }
                 }
             }
             MotionEvent.ACTION_MOVE -> {
@@ -528,6 +537,30 @@ class PoolOverlayView(context: Context, private val onMinimize: () -> Unit) : Vi
                     marker = Geometry.clampToRect(pos, tableRect)
                     invalidate()
                     return true
+                }
+                if (draggingHandle is Pair<*, *>) {
+                    val pair = draggingHandle as Pair<*, *>
+                    if (pair.first == "grip") {
+                        val idx = pair.second as Int
+                        var l = tableRect.left
+                        var t = tableRect.top
+                        var r = tableRect.right
+                        var b = tableRect.bottom
+                        when (idx) {
+                            0 -> { l = min(pos.first, r - 120f); t = min(pos.second, b - 80f) }
+                            1 -> { t = min(pos.second, b - 80f) }
+                            2 -> { r = max(pos.first, l + 120f); t = min(pos.second, b - 80f) }
+                            3 -> { l = min(pos.first, r - 120f) }
+                            4 -> { r = max(pos.first, l + 120f) }
+                            5 -> { l = min(pos.first, r - 120f); b = max(pos.second, t + 80f) }
+                            6 -> { b = max(pos.second, t + 80f) }
+                            7 -> { r = max(pos.first, l + 120f); b = max(pos.second, t + 80f) }
+                        }
+                        tableRect = Quad(l, t, r, b)
+                        keepPointsInside()
+                        invalidate()
+                        return true
+                    }
                 }
                 if (draggingHandle == "table") {
                     val w = tableRect.width()
@@ -549,6 +582,12 @@ class PoolOverlayView(context: Context, private val onMinimize: () -> Unit) : Vi
             }
         }
         return true
+    }
+
+    private fun keepPointsInside() {
+        p1 = Geometry.clampToRect(p1, tableRect)
+        p2 = Geometry.clampToRect(p2, tableRect)
+        marker = Geometry.clampToRect(marker, tableRect)
     }
 
     private fun placeBall(which: String, pt: Point) {
