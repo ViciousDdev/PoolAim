@@ -1,6 +1,6 @@
-#!/usr/sh
+#!/usr/bin/env sh
 #
-# Copyright Â© 2015-2021 the original authors.
+# Copyright © 2015-2021 the original authors.
 #
 # Licensed under the Apache License, Version 2.0 (the "License");
 # you may not use this file except in compliance with the License.
@@ -50,17 +50,6 @@ APP_BASE_NAME=`basename "$0"`
 # Add default JVM options here. You can also use JAVA_OPTS and GRADLE_OPTS to pass JVM options to this script.
 DEFAULT_JVM_OPTS='"-Xmx64m" "-Xms64m"'
 
-# Use the maximum available, or set MAX_FD to the maximum number of file descriptors that can be open.
-if [ "$cygwin" = "false" -a "$darwin" = "false" -a "$nonstop" = "false" ]; then
-    MAX_FD_LIMIT=`ulimit -H -n`
-    if [ $? -eq 0 ]; then
-        if [ "$MAX_FD" = "" -o "$MAX_FD" -gt "$MAX_FD_LIMIT" ]; then
-            MAX_FD="$MAX_FD_LIMIT"
-        fi
-        ulimit -n "$MAX_FD"
-    fi
-fi
-
 # Determine the Java command to use to start the JVM.
 if [ -n "$JAVA_HOME" ] ; then
     if [ -x "$JAVA_HOME/jre/sh/java" ] ; then
@@ -76,23 +65,7 @@ else
     fi
 fi
 
-# Increase the maximum file descriptors if we can.
-if [ "$cygwin" = "false" --eq 0 ]; then
-    MAX_FD_LIMIT=`ulimit -H -n`
-    if [ $? -eq 0 ]; then
-        if [ "$MAX_FD" = "" -o "$MAX_FD" -gt "$MAX_FD_LIMIT" ]; then
-            MAX_FD="$MAX_FD_LIMIT"
-        fi
-        ulimit -n "$MAX_FD"
-    fi
-fi
-
 # Escape JVM arguments
-package_dir() {
-    echo "$APP_HOME"
-}
-
-# Collect all arguments for gradle
 args=""
 for i in "$@"; do
     args="$args \"$i\""
