@@ -45,10 +45,10 @@ class PoolOverlayView(context: Context, private val onMinimize: () -> Unit, priv
     private var snapEndpoint: Point? = null
 
     private val cornerRadius = 22f
-    private val pocketRadius = 14f
-    private val handleRadius = 12f
-    private val gripSize = 20f
-    private val snapThresh = 24f
+    private val pocketRadius = 22f
+    private val handleRadius = 22f
+    private val gripSize = 32f
+    private val snapThresh = 35f
 
     private var t0 = System.currentTimeMillis()
     private val handler = Handler(Looper.getMainLooper())
@@ -288,6 +288,9 @@ class PoolOverlayView(context: Context, private val onMinimize: () -> Unit, priv
         if (showMenu) {
             paintSettingsMenu(canvas)
         }
+        if (!locked) {
+            paintBottomToolbar(canvas)
+        }
     }
 
     private fun getGripPoints(): List<Point> {
@@ -506,6 +509,22 @@ class PoolOverlayView(context: Context, private val onMinimize: () -> Unit, priv
                 showMenu = !showMenu
                 invalidate()
                 return true
+            }
+            // Tapping bottom toolbar when unlocked
+            if (!locked && y >= height - 90f) {
+                val tbWidth = min(width - 40f, 600f)
+                val tbLeft = (width - tbWidth) / 2f
+                if (x in tbLeft..(tbLeft + tbWidth)) {
+                    val btnW = tbWidth / 4f
+                    val btnIdx = ((x - tbLeft) / btnW).toInt()
+                    when (btnIdx) {
+                        0 -> toggleLock()
+                        1 -> autoFitTable()
+                        2 -> swapBalls()
+                        3 -> { showMenu = !showMenu; invalidate() }
+                    }
+                    return true
+                }
             }
             // Tapping inside settings menu when open
             if (showMenu) {
@@ -769,5 +788,66 @@ class PoolOverlayView(context: Context, private val onMinimize: () -> Unit, priv
         }
         canvas.drawText("Swap Balls", left + 82.5f, btnY + 26f, btnText)
         canvas.drawText("Reset Table", left + 247.5f, btnY + 26f, btnText)
+    }
+
+    fun autoFitTable() {
+        val sw = width.toFloat()
+        val sh = height.toFloat()
+        if (sw <= 0f || sh <= 0f) return
+        val tw = sw * 0.85f
+        val th = tw * 0.55f
+        val left = (sw - tw) / 2f
+        val top = (sh - th) / 2f - 40f
+        tableRect = Quad(left, top, left + tw, top + th)
+        p1 = Point(left + tw * 0.25f, top + th * 0.5f)
+        p2 = Point(left + tw * 0.75f, top + th * 0.5f)
+        marker = Point(left + tw * 0.5f, top + th * 0.5f)
+        toast("Table auto-fitted to screen ✔")
+        invalidate()
+    }
+
+    private fun paintBottomToolbar(canvas: Canvas) {
+        val tbWidth = min(width - 40f, 600f)
+        val tbLeft = (width - tbWidth) / 2f
+        val tbTop = height - 85f
+        val tbBottom = height - 25f
+        val rect = RectF(tbLeft, tbTop, tbLeft + tbWidth, tbBottom)
+
+        val bg = Paint().apply {
+            color = Color.argb(235, 20, 22, 30)
+            style = Paint.Style.FILL
+            isAntiAlias = true
+        }
+        val border = Paint().apply {
+            color = Color.argb(80, 255, 255, 255)
+            strokeWidth = 1.5f
+            style = Paint.Style.STROKE
+            isAntiAlias = true
+        }
+        canvas.drawRoundRect(rect, 16f, 16f, bg)
+        canvas.drawRoundRect(rect, 16f, 16f, border)
+
+        val btnW = tbWidth / 4f
+        val labels = listOf("🔒 Lock", "📐 Auto-Fit", "🔄 Swap", "⚙️ Menu")
+        val tp = Paint().apply {
+            color = Color.WHITE
+            textSize = 20f
+            isAntiAlias = true
+            textAlign = Paint.Align.CENTER
+            typeface = Typeface.DEFAULT_BOLD
+        }
+        val divider = Paint().apply {
+            color = Color.argb(40, 255, 255, 255)
+            strokeWidth = 1f
+        }
+
+        for (i in 0 until 4) {
+            val cx = tbLeft + btnW * i + btnW / 2f
+            canvas.drawText(labels[i], cx, tbTop + 37f, tp)
+            if (i > 0) {
+                val dx = tbLeft + btnW * i
+                canvas.drawLine(dx, tbTop + 10f, dx, tbBottom - 10f, divider)
+            }
+        }
     }
 }
