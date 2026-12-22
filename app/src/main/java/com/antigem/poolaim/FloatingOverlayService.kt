@@ -4,6 +4,7 @@ import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.Service
+import android.content.Context
 import android.content.Intent
 import android.graphics.PixelFormat
 import android.os.Build
@@ -21,7 +22,8 @@ class FloatingOverlayService : Service() {
 
     private var windowManager: WindowManager? = null
     private var overlayView: PoolOverlayView? = null
-    private lateinit var windowParams: WindowManager.LayoutParams
+    private var controlPanel: ControlPanelView? = null
+    private lateinit var overlayParams: WindowManager.LayoutParams
 
     override fun onBind(intent: Intent?): IBinder? = null
 
@@ -47,52 +49,72 @@ class FloatingOverlayService : Service() {
 
         startForeground(NOTIFICATION_ID, notification)
 
-        windowManager = getSystemService(WINDOW_SERVICE) as WindowManager
+        windowManager = getSystemService(Context.WINDOW_SERVICE) as WindowManager
 
+        // 1. Aiming Overlay Window (Starts touchable in EDITING mode)
         overlayView = PoolOverlayView(
             this,
             onMinimize = { stopSelf() },
             onModeChanged = { mode ->
-                updateModeTouchability(mode)
+                updateOverlayTouchability(mode)
+                controlPanel?.setMode(mode)
             }
         )
 
-        val layoutParamType = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+        val overlayType = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O)
             WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY
-        } else {
-            @Suppress("DEPRECATION")
-            WindowManager.LayoutParams.TYPE_PHONE
-        }
+        else
+            @Suppress("DEPRECATION") WindowManager.LayoutParams.TYPE_PHONE
 
-        // Start in EDITING mode by default so user can setup table initially (touchable)
-        windowParams = WindowManager.LayoutParams(
+        overlayParams = WindowManager.LayoutParams(
             WindowManager.LayoutParams.MATCH_PARENT,
             WindowManager.LayoutParams.MATCH_PARENT,
-            layoutParamType,
+            overlayType,
             WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
-                    WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN or
-                    WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS or
-                    WindowManager.LayoutParams.FLAG_TRANSLUCENT_NAVIGATION or
-                    WindowManager.LayoutParams.FLAG_TRANSLUCENT_STATUS,
+                WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN or
+                WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS,
             PixelFormat.TRANSLUCENT
-        ).apply {
-            gravity = Gravity.TOP or Gravity.START
-        }
+        )
+        overlayParams.gravity = Gravity.TOP or Gravity.START
+        windowManager?.addView(overlayView, overlayParams)
 
-        windowManager?.addView(overlayView, windowParams)
+        // 2. Control Panel Window (Always touchable, floating at top-left)
+        val panelParams = WindowManager.LayoutParams(
+            WindowManager.LayoutParams.WRAP_CONTENT,
+            WindowManager.LayoutParams.WRAP_CONTENT,
+            overlayType,
+            WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE,
+            PixelFormat.TRANSLUCENT
+        )
+        panelParams.gravity = Gravity.TOP or Gravity.START
+        panelParams.x = 40
+        panelParams.y = 40
+
+        controlPanel = ControlPanelView(
+            this, windowManager!!, panelParams,
+            onModeChanged = { mode ->
+                overlayView?.currentMode = mode
+                overlayView?.toast("Mode: $mode")
+                updateOverlayTouchability(mode)
+                overlayView?.invalidate()
+            },
+            onAutoFit = { overlayView?.autoFitTable() },
+            onSwap = { overlayView?.swapBalls() }
+        )
+        windowManager?.addView(controlPanel, panelParams)
     }
 
-    private fun updateModeTouchability(mode: PoolOverlayView.AppMode) {
+    private fun updateOverlayTouchability(mode: PoolOverlayView.AppMode) {
         if (windowManager == null || overlayView == null) return
         if (mode == PoolOverlayView.AppMode.EDITING) {
-            // EDITING mode: capture touches to edit table and move balls
-            windowParams.flags = windowParams.flags and WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE.inv()
+            // EDITING mode: overlay is touchable to move table and balls
+            overlayParams.flags = overlayParams.flags and WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE.inv()
         } else {
-            // PLAYING or HOME mode: True click-through! Touches pass straight through to 8 Ball Pool
-            windowParams.flags = windowParams.flags or WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE
+            // PLAYING or HOME mode: click-through enabled (touches pass to 8 Ball Pool)
+            overlayParams.flags = overlayParams.flags or WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE
         }
         try {
-            windowManager?.updateViewLayout(overlayView, windowParams)
+            windowManager?.updateViewLayout(overlayView, overlayParams)
         } catch (e: Exception) {
             e.printStackTrace()
         }
@@ -104,9 +126,7 @@ class FloatingOverlayService : Service() {
                 CHANNEL_ID,
                 "Pool Aim Service Channel",
                 NotificationManager.IMPORTANCE_LOW
-            ).apply {
-                description = "Keeps Pool Aim floating overlay running stable"
-            }
+            )
             val manager = getSystemService(NotificationManager::class.java)
             manager?.createNotificationChannel(channel)
         }
@@ -114,9 +134,7 @@ class FloatingOverlayService : Service() {
 
     override fun onDestroy() {
         super.onDestroy()
-        if (overlayView != null) {
-            windowManager?.removeView(overlayView)
-            overlayView = null
-        }
+        overlayView?.let { runCatching { windowManager?.removeView(it) } }
+        controlPanel?.let { runCatching { windowManager?.removeView(it) } }
     }
 }
