@@ -1,0 +1,7 @@
+<resources>
+    <string name="app_name">Pool Aim</string>
+    <string name="start_overlay">Start Overlay</string>
+    <string name="stop_overlay">Stop Overlay</string>
+    <string name="grant_permission">Grant Overlay Permission</string>
+    <string name="permission_desc">Pool Aim requires \"Display over other apps\" permission to draw the aiming overlay on top of 8 Ball Pool.</string>
+</resources>
