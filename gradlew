@@ -36,14 +36,14 @@ if [ -n "$JAVA_HOME" ] ; then
 else
     JAVACMD=`which java`
     if [ -z "$JAVACMD" ] ; then
-        die "ERROR: JAVA_HOME is not set and no 'java' command could be found in your PATH."
+        echo "ERROR: JAVA_HOME is not set and no 'java' command could be found in your PATH."
+        exit 1
     fi
 fi
 
 CLASSPATH="$APP_HOME/gradle/wrapper/gradle-wrapper.jar"
 
 exec "$JAVACMD" $DEFAULT_JVM_OPTS \
-    "$@" \
     -classpath "$CLASSPATH" \
     org.gradle.wrapper.GradleWrapperMain \
     "$@"
