@@ -14,6 +14,9 @@ class PoolOverlayView(
     private val onLockChanged: (Boolean) -> Unit = {}
 ) : View(context) {
 
+    enum class AppMode { HOME, PLAYING, EDITING }
+    var currentMode = AppMode.HOME
+
     companion object {
         val DEFAULT_TABLE = Quad(100f, 100f, 1100f, 600f)
     }
@@ -29,7 +32,6 @@ class PoolOverlayView(
         "snap" to true
     )
 
-    var locked = false
     var showHelp = false
     var showMenu = false
     var lineThickness = 4f
@@ -52,7 +54,7 @@ class PoolOverlayView(
     private val pocketRadius = 24f
     private val handleRadius = 24f
     private val gripSize = 36f
-    private val snapThresh = 40f
+    private val snapThresh = 35f
 
     private var t0 = System.currentTimeMillis()
     private val handler = Handler(Looper.getMainLooper())
@@ -133,6 +135,22 @@ class PoolOverlayView(
         invalidate()
     }
 
+    fun cycleMode() {
+        currentMode = when (currentMode) {
+            AppMode.HOME -> AppMode.PLAYING
+            AppMode.PLAYING -> AppMode.EDITING
+            AppMode.EDITING -> AppMode.HOME
+        }
+        val msg = when (currentMode) {
+            AppMode.HOME -> "Mode: Home 🏠 (Paused)"
+            AppMode.PLAYING -> "Mode: Playing 🔒 (Aiming active)"
+            AppMode.EDITING -> "Mode: Editing 🔓 (Table editable)"
+        }
+        toast(msg)
+        onLockChanged(currentMode == AppMode.PLAYING)
+        invalidate()
+    }
+
     private fun rgba(alpha: Int): Int {
         val r = Color.red(colorUniversal)
         val g = Color.green(colorUniversal)
@@ -142,6 +160,19 @@ class PoolOverlayView(
 
     override fun onDraw(canvas: Canvas) {
         super.onDraw(canvas)
+
+        if (currentMode == AppMode.HOME) {
+            if (flags["hud"] == true) {
+                paintHud(canvas, null, emptyList(), false)
+            }
+            paintToasts(canvas)
+            paintMenuButton(canvas)
+            if (showMenu) {
+                paintSettingsMenu(canvas)
+            }
+            return
+        }
+
         val thick = lineThickness
 
         val borderPaint = Paint().apply {
@@ -287,8 +318,8 @@ class PoolOverlayView(
         canvas.drawText("C", p1.first, p1.second + 10f, textPaint)
         canvas.drawText("8", p2.first, p2.second + 10f, textPaint)
 
-        // Grips (only shown when Unlocked)
-        if (!locked) {
+        // Grips (only shown in EDITING mode)
+        if (currentMode == AppMode.EDITING) {
             val gripPaint = Paint().apply {
                 color = Color.WHITE
                 style = Paint.Style.FILL
@@ -408,7 +439,12 @@ class PoolOverlayView(
     }
 
     private fun paintHud(canvas: Canvas, info: Map<String, Any>?, segments: List<Pair<Point, Point>>, snapped: Boolean) {
-        val parts = mutableListOf(if (locked) "🔒 Locked (Playing)" else "🔓 Unlocked (Editing)")
+        val modeStr = when (currentMode) {
+            AppMode.HOME -> "🏠 Home (Paused)"
+            AppMode.PLAYING -> "🔒 Playing (Aiming)"
+            AppMode.EDITING -> "🔓 Editing (Table)"
+        }
+        val parts = mutableListOf(modeStr)
         if (info != null) {
             val angle = info["angle"] as Float
             val length = info["length"] as Float
@@ -477,9 +513,9 @@ class PoolOverlayView(
 
         when (event.action) {
             MotionEvent.ACTION_DOWN -> {
-                // Tapping HUD at top center to toggle lock/unlock
+                // Tapping HUD at top center to cycle modes (Home -> Playing -> Editing -> Home)
                 if (y in 0f..70f && x in (width / 2f - 250f)..(width / 2f + 250f)) {
-                    toggleLock()
+                    cycleMode()
                     return true
                 }
                 // Tapping menu button (☰)
@@ -491,17 +527,35 @@ class PoolOverlayView(
                 // Tapping inside settings menu when open
                 if (showMenu) {
                     val boxWidth = 360f
-                    val boxHeight = 560f
+                    val boxHeight = 600f
                     val left = 30f
                     val top = 110f
                     if (x in left..(left + boxWidth) && y in top..(top + boxHeight)) {
-                        val relY = y - (top + 80f)
+                        // Check if clicked mode buttons at top of menu
+                        if (y >= top + 45f && y <= top + 90f) {
+                            val btnW = (boxWidth - 40f) / 3f
+                            val btnX = x - (left + 20f)
+                            if (btnX in 0f..btnW) {
+                                currentMode = AppMode.HOME
+                                toast("Mode: Home 🏠")
+                            } else if (btnX in btnW..(btnW * 2f)) {
+                                currentMode = AppMode.PLAYING
+                                toast("Mode: Playing 🔒")
+                            } else if (btnX in (btnW * 2f)..boxWidth) {
+                                currentMode = AppMode.EDITING
+                                toast("Mode: Editing 🔓")
+                            }
+                            invalidate()
+                            return true
+                        }
+
+                        val relY = y - (top + 130f)
                         val idx = (relY / 45f).toInt()
                         val keys = listOf("lines", "single", "bank", "double_bank", "ghost", "hud", "animate", "snap")
                         if (idx in keys.indices && relY >= 0f) {
                             val k = keys[idx]
                             setFlag(k, flags[k] != true, notify = true)
-                        } else if (y >= top + 470f && y <= top + 520f) {
+                        } else if (y >= top + 510f && y <= top + 555f) {
                             if (x <= left + 165f) {
                                 autoFitTable()
                             } else {
@@ -517,7 +571,9 @@ class PoolOverlayView(
                     }
                 }
 
-                // Interaction with balls C (p1) and 8 (p2) is ALWAYS active (even when locked)
+                if (currentMode == AppMode.HOME) return false
+
+                // In PLAYING and EDITING modes, ball dragging and aiming work
                 for (name in listOf("p1", "p2")) {
                     val pt = if (name == "p1") p1 else p2
                     if (Geometry.dist(pos, pt) <= handleRadius * 1.8f) {
@@ -533,8 +589,8 @@ class PoolOverlayView(
                     return true
                 }
 
-                // Table dragging and grips are ONLY active when UNLOCKED
-                if (!locked) {
+                // Table dragging and grips are ONLY active in EDITING mode
+                if (currentMode == AppMode.EDITING) {
                     val grips = getGripPoints()
                     for ((i, gp) in grips.withIndex()) {
                         if (Geometry.dist(pos, gp) <= gripSize * 1.5f) {
@@ -550,6 +606,7 @@ class PoolOverlayView(
                 }
             }
             MotionEvent.ACTION_MOVE -> {
+                if (currentMode == AppMode.HOME) return false
                 if (carrying != null) {
                     placeBall(carrying!!, pos)
                     invalidate()
@@ -560,7 +617,7 @@ class PoolOverlayView(
                     invalidate()
                     return true
                 }
-                if (!locked && draggingHandle is Pair<*, *>) {
+                if (currentMode == AppMode.EDITING && draggingHandle is Pair<*, *>) {
                     val pair = draggingHandle as Pair<*, *>
                     if (pair.first == "grip") {
                         val idx = pair.second as Int
@@ -584,7 +641,7 @@ class PoolOverlayView(
                         return true
                     }
                 }
-                if (!locked && draggingHandle == "table") {
+                if (currentMode == AppMode.EDITING && draggingHandle == "table") {
                     val w = tableRect.width()
                     val h = tableRect.height()
                     val newLeft = x - carryOffset.first
@@ -628,13 +685,6 @@ class PoolOverlayView(
         invalidate()
     }
 
-    fun toggleLock() {
-        locked = !locked
-        toast(if (locked) "Locked 🔒 (Table fixed, aiming active)" else "Unlocked 🔓 (Table editable)")
-        onLockChanged(locked)
-        invalidate()
-    }
-
     fun toggleHelp() {
         showHelp = !showHelp
         invalidate()
@@ -667,7 +717,7 @@ class PoolOverlayView(
 
     private fun paintSettingsMenu(canvas: Canvas) {
         val boxWidth = 360f
-        val boxHeight = 560f
+        val boxHeight = 600f
         val left = 30f
         val top = 110f
         val rect = RectF(left, top, left + boxWidth, top + boxHeight)
@@ -688,11 +738,32 @@ class PoolOverlayView(
 
         val tp = Paint().apply {
             color = Color.WHITE
-            textSize = 26f
+            textSize = 24f
             isAntiAlias = true
             typeface = Typeface.DEFAULT_BOLD
         }
-        canvas.drawText("⚙️ Pool Aim Settings", left + 20f, top + 42f, tp)
+        canvas.drawText("⚙️ Pool Aim Settings", left + 20f, top + 35f, tp)
+
+        // Mode switch buttons at top of menu
+        val modeY = top + 45f
+        val btnW = (boxWidth - 40f) / 3f
+        val homeCol = if (currentMode == AppMode.HOME) Color.parseColor("#4CD964") else Color.argb(40, 255, 255, 255)
+        val playCol = if (currentMode == AppMode.PLAYING) Color.parseColor("#4CD964") else Color.argb(40, 255, 255, 255)
+        val editCol = if (currentMode == AppMode.EDITING) Color.parseColor("#4CD964") else Color.argb(40, 255, 255, 255)
+
+        val modeBtnPaint = Paint().apply { style = Paint.Style.FILL; isAntiAlias = true }
+
+        modeBtnPaint.color = homeCol
+        canvas.drawRoundRect(RectF(left + 20f, modeY, left + 20f + btnW - 5f, modeY + 38f), 8f, 8f, modeBtnPaint)
+        modeBtnPaint.color = playCol
+        canvas.drawRoundRect(RectF(left + 25f + btnW, modeY, left + 25f + btnW * 2f - 5f, modeY + 38f), 8f, 8f, modeBtnPaint)
+        modeBtnPaint.color = editCol
+        canvas.drawRoundRect(RectF(left + 30f + btnW * 2f, modeY, left + left + boxWidth - 20f, modeY + 38f), 8f, 8f, modeBtnPaint)
+
+        val modeText = Paint().apply { color = Color.WHITE; textSize = 15f; isAntiAlias = true; textAlign = Paint.Align.CENTER; typeface = Typeface.DEFAULT_BOLD }
+        canvas.drawText("🏠 Home", left + 20f + (btnW - 5f) / 2f, modeY + 24f, modeText)
+        canvas.drawText("🔒 Play", left + 25f + btnW + (btnW - 5f) / 2f, modeY + 24f, modeText)
+        canvas.drawText("🔓 Edit", left + 30f + btnW * 2f + (btnW - 5f) / 2f, modeY + 24f, modeText)
 
         val items = listOf(
             Pair("Pocket lines", "lines"),
@@ -707,17 +778,17 @@ class PoolOverlayView(
 
         val itemPaint = Paint().apply {
             color = Color.argb(230, 232, 234, 240)
-            textSize = 22f
+            textSize = 21f
             isAntiAlias = true
         }
 
         for ((i, item) in items.withIndex()) {
-            val y = top + 85f + i * 45f
+            val y = top + 130f + i * 45f
             canvas.drawText(item.first, left + 20f, y, itemPaint)
             val active = flags[item.second] == true
             val statusPaint = Paint().apply {
                 color = if (active) Color.parseColor("#4CD964") else Color.parseColor("#8A90A2")
-                textSize = 22f
+                textSize = 21f
                 isAntiAlias = true
                 textAlign = Paint.Align.RIGHT
                 typeface = Typeface.DEFAULT_BOLD
@@ -726,7 +797,7 @@ class PoolOverlayView(
         }
 
         // Action buttons at bottom
-        val btnY = top + 470f
+        val btnY = top + 510f
         val btnPaint = Paint().apply {
             color = Color.argb(60, 255, 255, 255)
             style = Paint.Style.FILL
