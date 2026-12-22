@@ -11,11 +11,11 @@ import kotlin.math.*
 class PoolOverlayView(
     context: Context,
     private val onMinimize: () -> Unit,
-    private val onLockChanged: (Boolean) -> Unit = {}
+    private val onModeChanged: (AppMode) -> Unit = {}
 ) : View(context) {
 
     enum class AppMode { HOME, PLAYING, EDITING }
-    var currentMode = AppMode.HOME
+    var currentMode = AppMode.EDITING // Start in EDITING so user can adjust table immediately
 
     companion object {
         val DEFAULT_TABLE = Quad(100f, 100f, 1100f, 600f)
@@ -143,11 +143,11 @@ class PoolOverlayView(
         }
         val msg = when (currentMode) {
             AppMode.HOME -> "Mode: Home 🏠 (Paused)"
-            AppMode.PLAYING -> "Mode: Playing 🔒 (Aiming active)"
-            AppMode.EDITING -> "Mode: Editing 🔓 (Table editable)"
+            AppMode.PLAYING -> "Mode: Playing 🔒 (Click-through ON)"
+            AppMode.EDITING -> "Mode: Editing 🔓 (Touch active)"
         }
         toast(msg)
-        onLockChanged(currentMode == AppMode.PLAYING)
+        onModeChanged(currentMode)
         invalidate()
     }
 
@@ -441,8 +441,8 @@ class PoolOverlayView(
     private fun paintHud(canvas: Canvas, info: Map<String, Any>?, segments: List<Pair<Point, Point>>, snapped: Boolean) {
         val modeStr = when (currentMode) {
             AppMode.HOME -> "🏠 Home (Paused)"
-            AppMode.PLAYING -> "🔒 Playing (Aiming)"
-            AppMode.EDITING -> "🔓 Editing (Table)"
+            AppMode.PLAYING -> "🔒 Playing (Click-through)"
+            AppMode.EDITING -> "🔓 Editing (Active)"
         }
         val parts = mutableListOf(modeStr)
         if (info != null) {
@@ -512,7 +512,7 @@ class PoolOverlayView(
         val pos = Point(x, y)
 
         if (event.action == MotionEvent.ACTION_DOWN) {
-            // Tapping HUD at top center to cycle modes (Home -> Playing -> Editing -> Home)
+            // Tapping HUD at top center to cycle modes
             if (y in 0f..70f && x in (width / 2f - 250f)..(width / 2f + 250f)) {
                 cycleMode()
                 return true
@@ -543,6 +543,7 @@ class PoolOverlayView(
                             currentMode = AppMode.EDITING
                             toast("Mode: Editing 🔓")
                         }
+                        onModeChanged(currentMode)
                         invalidate()
                         return true
                     }
@@ -570,48 +571,9 @@ class PoolOverlayView(
             }
         }
 
-        if (currentMode == AppMode.HOME) return false
-
-        if (currentMode == AppMode.PLAYING) {
-            when (event.action) {
-                MotionEvent.ACTION_DOWN -> {
-                    for (name in listOf("p1", "p2")) {
-                        val pt = if (name == "p1") p1 else p2
-                        if (Geometry.dist(pos, pt) <= handleRadius * 1.8f) {
-                            carrying = name
-                            lastTarget = name
-                            invalidate()
-                            return true
-                        }
-                    }
-                    if (Geometry.dist(pos, marker) <= pocketRadius * 1.8f) {
-                        draggingHandle = "marker"
-                        return true
-                    }
-                    return false // Pass all other touches through to game!
-                }
-                MotionEvent.ACTION_MOVE -> {
-                    if (carrying != null) {
-                        placeBall(carrying!!, pos)
-                        invalidate()
-                        return true
-                    }
-                    if (draggingHandle == "marker") {
-                        marker = Geometry.clampToRect(pos, tableRect)
-                        invalidate()
-                        return true
-                    }
-                    return false
-                }
-                MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
-                    if (carrying != null || draggingHandle != null) {
-                        carrying = null
-                        draggingHandle = null
-                        return true
-                    }
-                    return false
-                }
-            }
+        // In PLAYING or HOME mode, window has FLAG_NOT_TOUCHABLE so touches pass through automatically.
+        // But if someone interacts with menu/HUD while touchable, we handle it above.
+        if (currentMode != AppMode.EDITING) {
             return false
         }
 

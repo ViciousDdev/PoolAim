@@ -52,8 +52,8 @@ class FloatingOverlayService : Service() {
         overlayView = PoolOverlayView(
             this,
             onMinimize = { stopSelf() },
-            onLockChanged = { locked ->
-                // No need to pass-through touches; overlay stays fully interactive for menu and aim tools
+            onModeChanged = { mode ->
+                updateModeTouchability(mode)
             }
         )
 
@@ -64,6 +64,7 @@ class FloatingOverlayService : Service() {
             WindowManager.LayoutParams.TYPE_PHONE
         }
 
+        // Start in EDITING mode by default so user can setup table initially (touchable)
         windowParams = WindowManager.LayoutParams(
             WindowManager.LayoutParams.MATCH_PARENT,
             WindowManager.LayoutParams.MATCH_PARENT,
@@ -79,6 +80,22 @@ class FloatingOverlayService : Service() {
         }
 
         windowManager?.addView(overlayView, windowParams)
+    }
+
+    private fun updateModeTouchability(mode: PoolOverlayView.AppMode) {
+        if (windowManager == null || overlayView == null) return
+        if (mode == PoolOverlayView.AppMode.EDITING) {
+            // EDITING mode: capture touches to edit table and move balls
+            windowParams.flags = windowParams.flags and WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE.inv()
+        } else {
+            // PLAYING or HOME mode: True click-through! Touches pass straight through to 8 Ball Pool
+            windowParams.flags = windowParams.flags or WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE
+        }
+        try {
+            windowManager?.updateViewLayout(overlayView, windowParams)
+        } catch (e: Exception) {
+            e.printStackTrace()
+        }
     }
 
     private fun createNotificationChannel() {
